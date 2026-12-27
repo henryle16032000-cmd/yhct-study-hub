@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sổ Tay Học Tập YHCT (Private — UMP)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..600&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- PRIVATE PIN OVERLAY (chỉ hiện khi bạn đặt PRIVATE_PIN trong config.js hoặc Cài đặt) -->
+  <div id="pin-overlay" class="pin-overlay" aria-modal="true" role="dialog">
+    <div class="card is-interactive" style="width:100%; max-width:380px;">
+      <span class="kicker">Chế độ học cá nhân (Private)</span>
+      <h2>Nhập mã PIN để mở sổ tay</h2>
+      <p class="muted" style="font-size:0.9rem;">Bảo vệ ghi chú và tài liệu học nội bộ của bạn.</p>
+      <div class="field-group">
+        <label class="field-label" for="pin-input">Mã PIN</label>
+        <input type="password" id="pin-input" class="input-control" placeholder="Nhập mã PIN..." onkeydown="if(event.key==='Enter') unlockPin()">
+      </div>
+      <div id="pin-error" style="color:var(--error); font-size:0.85rem; display:none;">Mã PIN chưa đúng.</div>
+      <button type="button" class="btn is-primary" onclick="unlockPin()">Mở sổ tay</button>
+    </div>
+  </div>
+
+  <!-- TOP UTILITY BAR -->
+  <div class="top-bar">
+    <div class="top-bar-inner">
+      <a class="brand-pill" href="#top">
+        <span>Sổ Tay YHCT · UMP Private</span>
+      </a>
+      <div class="btn-row">
+        <span class="sync-pill" id="sync-status-pill" title="Trạng thái lưu dữ liệu">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-status-text">Lưu cục bộ</span>
+        </span>
+        <button type="button" class="btn is-small" onclick="syncNowFromCloud()" id="btn-sync-pull">Tải từ Sheet</button>
+        <button type="button" class="btn is-small is-primary" onclick="openSettingsModal()">Cài đặt &amp; Đồng bộ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Cài đặt đồng bộ và bảo mật">
+    <div class="modal-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>Cài đặt Private &amp; Đồng bộ Google Sheets</h3>
+        <button type="button" class="btn is-small" onclick="closeSettingsModal()">Đóng</button>
+      </div>
+      <p class="muted" style="font-size:0.88rem;">
+        Web luôn tự lưu tức thì trên thiết bị (<code>localStorage</code>). Dán URL Web App của Google Apps Script nếu bạn muốn đồng bộ tiến độ giữa laptop và điện thoại.
+      </p>
+      <div class="field-group">
+        <label class="field-label" for="cfg-url">URL Google Apps Script Web App</label>
+        <input type="url" id="cfg-url" class="input-control" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cfg-secret">Mã bảo mật (API_SECRET khớp với Code.gs)</label>
+        <input type="text" id="cfg-secret" class="input-control" placeholder="yhct-private-2026">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cfg-pin">Mã PIN khóa màn hình (để trống nếu không khóa)</label>
+        <input type="password" id="cfg-pin" class="input-control" placeholder="Ví dụ: 2026 (để trống để tắt)">
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn is-primary" onclick="saveSettingsFromModal()">Lưu cấu hình</button>
+        <button type="button" class="btn" onclick="pushStateNow()">Đẩy dữ liệu lên Sheet ngay</button>
+      </div>
+      <hr style="border:0; border-top:var(--border-soft); margin:4px 0;">
+      <div class="field-group">
+        <span class="field-label">Sao lưu &amp; Khôi phục dữ liệu học tập (.json)</span>
+        <div class="btn-row">
+          <button type="button" class="btn is-small" onclick="exportBackupJson()">Tải file sao lưu (.json)</button>
+          <label class="btn is-small" style="cursor:pointer;">
+            Nhập file sao lưu
+            <input type="file" accept=".json" style="display:none;" onchange="importBackupJson(event)">
+          </label>
+        </div>
+      </div>
+      <div id="settings-feedback" class="mono-label" style="color:var(--primary);"></div>
+    </div>
+  </div>
+
+  <main id="top" class="page-grid">
+    <!-- HERO -->
+    <header class="hero-header">
+      <div class="hero-top">
+        <div style="display:grid; gap:var(--space-md);">
+          <span class="kicker">Sổ Tay Học Tập Private · Xâu chuỗi 3 Giáo trình UMP</span>
+          <h1>Từ Lý Luận Cơ Bản đến Chẩn Đoán &amp; Bệnh Học Y Học Cổ Truyền</h1>
+          <p class="lead">
+            Tích hợp liền mạch <strong>Lý luận cơ bản (2023)</strong>, <strong>Bệnh học YHCT (2024)</strong> và <strong>Chẩn đoán YHCT (YDS/UMP)</strong>: Tạng phủ – Ngũ hành – 10 cặp liên tạng, 9 Thể chất, Hệ thống Ngoại cảm (Lục dâm · Lục kinh · Vệ Khí Dinh Huyết · Tam tiêu), Tứ chẩn, Từ điển có ảnh, Flashcard chủ động và 16 ca lượng giá.
+          </p>
+          <nav class="toc-nav" aria-label="Điều hướng chương">
+            <a class="toc-link" href="#phan-1">I. Lý luận &amp; Liên kết Tạng phủ</a>
+            <a class="toc-link" href="#phan-2">II. Thể chất &amp; Tứ chẩn</a>
+            <a class="toc-link" href="#phan-3">III. Bệnh học Ngoại cảm</a>
+            <a class="toc-link" href="#phan-4">IV. Bệnh học Tạng phủ &amp; Huyệt</a>
+            <a class="toc-link" href="#phan-5">V. Từ điển · Flashcard · Đề UMP</a>
+          </nav>
+        </div>
+
+        <aside class="card is-leaf-highlight">
+          <span class="mono-label">Trục tư duy Biện chứng Luận trị</span>
+          <h3>Quy trình 4 bước chốt chẩn đoán</h3>
+          <div style="display:grid; gap:8px; font-size:0.92rem;">
+            <div><strong>1. Tứ chẩn (Chẩn):</strong> Thu thập Vọng – Văn – Vấn (Thập vấn) – Thiết (Mạch, Xúc) qua 6 màng lọc.</div>
+            <div><strong>2. Bát cương (Khung):</strong> Khóa Biểu/Lý · Hàn/Nhiệt · Hư/Thực → Âm/Dương.</div>
+            <div><strong>3. Phân nhánh (Đoán):</strong> Ngoại cảm (Lục dâm → Lục kinh / VKDH / Tam tiêu) vs Nội thương (Tạng phủ + Tinh Khí Huyết Tân dịch + Kinh lạc).</div>
+            <div><strong>4. Luận trị:</strong> Tiêu Bản Hoãn Cấp · Bát pháp · Phương dược &amp; Huyệt vị theo thể chất.</div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding-top:4px;">
+            <strong id="hero-quiz-progress" class="mono-label">Quiz: 0 / 16</strong>
+            <strong id="hero-fc-progress" class="mono-label">Flashcard thuộc: 0 / 18</strong>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 12-HOUR ORGAN CLOCK -->
+      <section class="season-strip" aria-label="Đồng hồ sinh học 12 giờ Tạng Phủ">
+        <div class="season-strip-top">
+          <div>
+            <span class="kicker">Đồng hồ sinh học Tý Ngọ Lưu Chú</span>
+            <h3 style="margin-top:2px;">Khí huyết tuần hoàn qua 12 Kinh chính theo 12 canh giờ</h3>
+          </div>
+          <span class="mono-label">Chọn canh giờ để xem tạng vượng khí &amp; ứng dụng lâm sàng</span>
+        </div>
+        <div class="season-cells" id="organ-clock-cells" role="group"></div>
+        <div class="clock-readout" id="organ-clock-readout"></div>
+      </section>
+    </header>
+
+    <!-- PHẦN I: LÝ LUẬN CƠ BẢN & MẠNG LƯỚI TẠNG PHỦ -->
+    <section id="phan-1" class="chapter">
+      <div class="chapter-head">
+        <span class="kicker">Phần I · Lý luận cơ bản YHCT (UMP 2023)</span>
+        <h2>Âm Dương, Ngũ Hành, Tạng Tượng &amp; Mạng lưới Liên kết Tạng – Phủ</h2>
+        <p class="muted">Nắm chắc cơ chế sinh lý và đường truyền bệnh giữa các tạng phủ để suy luận cơ chế bệnh sinh mà không cần học vẹt.</p>
+      </div>
+
+      <!-- 1.1 Âm Dương -->
+      <article class="card is-interactive">
+        <div class="split-asymmetric">
+          <div style="display:grid; gap:var(--space-md);">
+            <div>
+              <span class="mono-label">1.1 · Học thuyết Âm Dương</span>
+              <h3>5 trạng thái Âm Dương &amp; 6 cơ chế Âm Dương thất điều</h3>
+            </div>
+            <div class="btn-row" id="yinyang-buttons"></div>
+            <div class="card is-white-well" id="yinyang-detail"></div>
+          </div>
+          <div class="svg-stage" style="gap:var(--space-md);">
+            <svg viewBox="0 0 360 310" role="img" aria-label="Đồ hình Thái Cực Âm Dương">
+              <defs><clipPath id="taiji-clip"><circle cx="180" cy="140" r="102"></circle></clipPath></defs>
+              <circle cx="180" cy="140" r="112" fill="none" stroke="var(--outline-variant)" stroke-width="1.5" stroke-dasharray="5 5"></circle>
+              <g clip-path="url(#taiji-clip)">
+                <rect x="78" y="38" width="204" height="204" fill="var(--wash-fire)"></rect>
+                <path id="taiji-yin-half" d="M 180 38 A 102 102 0 0 0 180 242 A 51 51 0 0 1 180 140 A 51 51 0 0 0 180 38 Z" fill="var(--data-4)"></path>
+                <path id="taiji-yang-half" d="M 180 38 A 102 102 0 0 1 180 242 A 51 51 0 0 0 180 140 A 51 51 0 0 1 180 38 Z" fill="var(--data-3)"></path>
+                <circle cx="180" cy="89" r="14" fill="var(--data-4)"></circle>
+                <circle cx="180" cy="191" r="14" fill="var(--data-3)"></circle>
+              </g>
+              <circle cx="180" cy="140" r="102" fill="none" stroke="var(--on-surface)" stroke-width="2"></circle>
+              <text x="48" y="136" text-anchor="middle" fill="var(--data-4)" font-family="var(--font-label)" font-size="12" font-weight="600">ÂM</text>
+              <text x="48" y="152" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Hàn · Tĩnh</text>
+              <text x="312" y="136" text-anchor="middle" fill="var(--data-3)" font-family="var(--font-label)" font-size="12" font-weight="600">DƯƠNG</text>
+              <text x="312" y="152" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Nhiệt · Động</text>
+              <text id="taiji-svg-caption" x="180" y="278" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-headline)" font-size="15" font-weight="600">Âm Dương Bình Hành</text>
+              <text id="taiji-svg-sub" x="180" y="297" text-anchor="middle" fill="var(--tertiary)" font-family="var(--font-label)" font-size="11">ÂM BÌNH DƯƠNG BÍ</text>
+            </svg>
+            <div style="width:100%; display:grid; gap:6px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700;">
+                <span style="color:var(--data-4);" id="yin-pct-label">Âm: 50%</span>
+                <span style="color:var(--data-3);" id="yang-pct-label">Dương: 50%</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill-yin" id="yin-bar" style="width:50%;"></div><div class="meter-fill-yang" id="yang-bar" style="width:50%;"></div></div>
+            </div>
+          </div>
+        </div>
+        <details class="note-drawer">
+          <summary>Xem bảng 6 cơ chế Âm Dương thất điều (gồm Chân hàn giả nhiệt, Chân nhiệt giả hàn, Vong âm/dương)</summary>
+          <div class="table-scroll" style="margin-top:var(--space-sm);">
+            <table class="almanac-table">
+              <thead><tr><th>Nhóm cơ chế</th><th>Phân nhánh</th><th>Diễn giải lâm sàng UMP</th></tr></thead>
+              <tbody id="yinyang-disorders-table"></tbody>
+            </table>
+          </div>
+        </details>
+      </article>
+
+      <!-- 1.2 Ngũ Hành -->
+      <article class="card is-interactive">
+        <div class="split-reverse">
+          <div class="svg-stage">
+            <svg viewBox="0 0 420 380" role="img" aria-label="Sơ đồ Ngũ Hành Tương Sinh Tương Khắc">
+              <defs>
+                <marker id="arrow-sinh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)"></path></marker>
+                <marker id="arrow-khac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--tertiary)"></path></marker>
+              </defs>
+              <circle cx="210" cy="190" r="126" fill="none" stroke="var(--outline-variant)" stroke-width="1.2" stroke-dasharray="4 4"></circle>
+              <path d="M 244 82 Q 305 110 321 155" fill="none" stroke="var(--primary)" stroke-width="2" marker-end="url(#arrow-sinh)"></path>
+              <path d="M 326 205 Q 315 262 280 286" fill="none" stroke="var(--primary)" stroke-width="2" marker-end="url(#arrow-sinh)"></path>
+              <path d="M 235 304 Q 210 310 182 304" fill="none" stroke="var(--primary)" stroke-width="2" marker-end="url(#arrow-sinh)"></path>
+              <path d="M 136 284 Q 104 256 94 205" fill="none" stroke="var(--primary)" stroke-width="2" marker-end="url(#arrow-sinh)"></path>
+              <path d="M 100 155 Q 116 110 176 82" fill="none" stroke="var(--primary)" stroke-width="2" marker-end="url(#arrow-sinh)"></path>
+
+              <line x1="126" y1="176" x2="292" y2="176" stroke="var(--tertiary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-khac)"></line>
+              <line x1="305" y1="196" x2="177" y2="288" stroke="var(--tertiary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-khac)"></line>
+              <line x1="162" y1="268" x2="202" y2="105" stroke="var(--tertiary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-khac)"></line>
+              <line x1="218" y1="105" x2="258" y2="268" stroke="var(--tertiary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-khac)"></line>
+              <line x1="242" y1="288" x2="116" y2="196" stroke="var(--tertiary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-khac)"></line>
+
+              <g class="svg-node" onclick="selectElement('hoa')" tabindex="0" role="button"><circle id="node-hoa" cx="210" cy="68" r="34" fill="var(--wash-fire)" stroke="var(--data-3)" stroke-width="2.5"></circle><text x="210" y="65" text-anchor="middle" fill="var(--data-3)" font-family="var(--font-headline)" font-size="15" font-weight="700">HỎA</text><text x="210" y="82" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="10.5">Tâm · Tiểu trường</text></g>
+              <g class="svg-node" onclick="selectElement('tho')" tabindex="0" role="button"><circle id="node-tho" cx="332" cy="176" r="34" fill="var(--wash-earth)" stroke="var(--data-2)" stroke-width="2.5"></circle><text x="332" y="173" text-anchor="middle" fill="var(--data-2)" font-family="var(--font-headline)" font-size="15" font-weight="700">THỔ</text><text x="332" y="190" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="10.5">Tỳ · Vị</text></g>
+              <g class="svg-node" onclick="selectElement('kim')" tabindex="0" role="button"><circle id="node-kim" cx="268" cy="296" r="34" fill="var(--wash-metal)" stroke="var(--data-5)" stroke-width="2.5"></circle><text x="268" y="293" text-anchor="middle" fill="var(--data-5)" font-family="var(--font-headline)" font-size="15" font-weight="700">KIM</text><text x="268" y="310" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="10.5">Phế · Đại trường</text></g>
+              <g class="svg-node" onclick="selectElement('thuy')" tabindex="0" role="button"><circle id="node-thuy" cx="152" cy="296" r="34" fill="var(--wash-water)" stroke="var(--data-4)" stroke-width="2.5"></circle><text x="152" y="293" text-anchor="middle" fill="var(--data-4)" font-family="var(--font-headline)" font-size="15" font-weight="700">THỦY</text><text x="152" y="310" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="10.5">Thận · Bàng quang</text></g>
+              <g class="svg-node" onclick="selectElement('moc')" tabindex="0" role="button"><circle id="node-moc" cx="88" cy="176" r="34" fill="var(--wash-wood)" stroke="var(--data-1)" stroke-width="2.5"></circle><text x="88" y="173" text-anchor="middle" fill="var(--data-1)" font-family="var(--font-headline)" font-size="15" font-weight="700">MỘC</text><text x="88" y="190" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="10.5">Can · Đởm</text></g>
+
+              <line x1="24" y1="358" x2="50" y2="358" stroke="var(--primary)" stroke-width="2.5"></line>
+              <text x="56" y="362" fill="var(--primary)" font-size="12" font-weight="700">Tương sinh (Mẫu–Tử)</text>
+              <line x1="215" y1="358" x2="241" y2="358" stroke="var(--tertiary)" stroke-width="2" stroke-dasharray="5 3"></line>
+              <text x="247" y="362" fill="var(--tertiary)" font-size="12" font-weight="700">Tương khắc (Thừa/Vũ)</text>
+            </svg>
+          </div>
+
+          <div style="display:grid; gap:var(--space-md);">
+            <div>
+              <span class="mono-label">1.2 · Học thuyết Ngũ Hành &amp; Dịch số Hà Đồ</span>
+              <h3>Tương sinh · Tương khắc · Tương thừa · Tương vũ</h3>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn is-small is-active" onclick="selectElement('moc')" id="el-btn-moc">Mộc (Can)</button>
+              <button type="button" class="btn is-small" onclick="selectElement('hoa')" id="el-btn-hoa">Hỏa (Tâm)</button>
+              <button type="button" class="btn is-small" onclick="selectElement('tho')" id="el-btn-tho">Thổ (Tỳ)</button>
+              <button type="button" class="btn is-small" onclick="selectElement('kim')" id="el-btn-kim">Kim (Phế)</button>
+              <button type="button" class="btn is-small" onclick="selectElement('thuy')" id="el-btn-thuy">Thủy (Thận)</button>
+            </div>
+            <div class="card is-white-well" id="element-detail"></div>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="almanac-table">
+            <thead>
+              <tr><th>Hành</th><th>Tạng / Phủ</th><th>Ngũ thể</th><th>Quan khiếu</th><th>Vinh / Dịch</th><th>Ngũ thần &amp; Huyệt</th><th>Ngũ chí</th><th>Vị / Sắc / Mùa</th></tr>
+            </thead>
+            <tbody id="five-elements-table"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- 1.3 Tạng Tượng & 10 cặp Tạng-Tạng + 5 cặp Biểu Lý -->
+      <article class="card is-interactive">
+        <div class="split-asymmetric">
+          <div style="display:grid; gap:var(--space-md);">
+            <div>
+              <span class="mono-label">1.3 · Học thuyết Tạng Tượng &amp; Phủ Kỳ Hằng</span>
+              <h3>Sinh lý Ngũ Tạng, Phủ Kỳ Hằng &amp; Dòng Khí cơ</h3>
+            </div>
+            <div class="card is-white-well" id="organ-detail-card"></div>
+            <details class="note-drawer">
+              <summary>Xem 6 Phủ Kỳ Hằng (Não · Tủy · Cốt · Mạch · Đởm · Bào cung) &amp; Tứ Hải</summary>
+              <div id="extra-organs-list" style="display:grid; gap:8px; padding-top:var(--space-sm); font-size:0.9rem;"></div>
+            </details>
+          </div>
+
+          <div class="svg-stage">
+            <svg viewBox="0 0 380 390" role="img" aria-label="Sơ đồ Tạng Tượng theo Tam Tiêu">
+              <rect x="20" y="16" width="340" height="108" rx="12" fill="var(--wash-fire)" stroke="var(--outline-variant)"></rect>
+              <text x="34" y="36" fill="var(--data-3)" font-family="var(--font-label)" font-size="10.5" font-weight="600">THƯỢNG TIÊU · TÂM – TÂM BÀO – PHẾ (Hạ giáng)</text>
+              <rect x="20" y="138" width="340" height="106" rx="12" fill="var(--wash-earth)" stroke="var(--outline-variant)"></rect>
+              <text x="34" y="158" fill="var(--data-2)" font-family="var(--font-label)" font-size="10.5" font-weight="600">TRUNG TIÊU · TỲ THĂNG THANH – VỊ GIÁNG TRỌC</text>
+              <rect x="20" y="258" width="340" height="116" rx="12" fill="var(--wash-water)" stroke="var(--outline-variant)"></rect>
+              <text x="34" y="278" fill="var(--data-4)" font-family="var(--font-label)" font-size="10.5" font-weight="600">HẠ TIÊU · CAN THĂNG PHÁT – THẬN TÀNG TINH</text>
+
+              <path d="M 110 108 L 110 294" fill="none" stroke="var(--data-3)" stroke-width="2" stroke-dasharray="4 3"></path>
+              <path d="M 270 294 L 270 108" fill="none" stroke="var(--data-4)" stroke-width="2" stroke-dasharray="4 3"></path>
+              <text x="190" y="132" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11" font-weight="700">Thủy Hỏa ký tế (Tâm Hỏa giáng ↔ Thận Thủy thăng)</text>
+
+              <g class="svg-node" onclick="selectOrgan('tam')" tabindex="0" role="button"><rect id="org-box-tam" x="48" y="48" width="124" height="58" rx="10" fill="var(--background)" stroke="var(--data-3)" stroke-width="2.5"></rect><text x="110" y="72" text-anchor="middle" fill="var(--data-3)" font-family="var(--font-headline)" font-size="15" font-weight="700">TÂM</text><text x="110" y="92" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Huyết mạch · Thần</text></g>
+              <g class="svg-node" onclick="selectOrgan('phe')" tabindex="0" role="button"><rect id="org-box-phe" x="208" y="48" width="124" height="58" rx="10" fill="var(--background)" stroke="var(--data-5)" stroke-width="2.5"></rect><text x="270" y="72" text-anchor="middle" fill="var(--data-5)" font-family="var(--font-headline)" font-size="15" font-weight="700">PHẾ</text><text x="270" y="92" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Chủ Khí · Thủy đạo</text></g>
+              <g class="svg-node" onclick="selectOrgan('ty')" tabindex="0" role="button"><rect id="org-box-ty" x="116" y="170" width="148" height="58" rx="10" fill="var(--background)" stroke="var(--data-2)" stroke-width="2.5"></rect><text x="190" y="194" text-anchor="middle" fill="var(--data-2)" font-family="var(--font-headline)" font-size="15" font-weight="700">TỲ (VỊ)</text><text x="190" y="214" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Vận hóa · Thống huyết</text></g>
+              <g class="svg-node" onclick="selectOrgan('can')" tabindex="0" role="button"><rect id="org-box-can" x="48" y="294" width="124" height="58" rx="10" fill="var(--background)" stroke="var(--data-1)" stroke-width="2.5"></rect><text x="110" y="318" text-anchor="middle" fill="var(--data-1)" font-family="var(--font-headline)" font-size="15" font-weight="700">CAN</text><text x="110" y="338" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Sơ tiết · Tàng huyết</text></g>
+              <g class="svg-node" onclick="selectOrgan('than')" tabindex="0" role="button"><rect id="org-box-than" x="208" y="294" width="124" height="58" rx="10" fill="var(--background)" stroke="var(--data-4)" stroke-width="2.5"></rect><text x="270" y="318" text-anchor="middle" fill="var(--data-4)" font-family="var(--font-headline)" font-size="15" font-weight="700">THẬN</text><text x="270" y="338" text-anchor="middle" fill="var(--on-surface-variant)" font-size="11">Tàng Tinh · Nạp khí</text></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 10 cặp Tạng-Tạng + 5 cặp Biểu lý -->
+        <div style="display:grid; gap:var(--space-sm); padding-top:var(--space-sm); border-top:var(--border-soft);">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-sm);">
+            <div>
+              <span class="mono-label">Mạng lưới "Linking" cơ chế bệnh sinh</span>
+              <h3>Tra cứu 10 Cặp Tạng – Tạng &amp; 5 Cặp Tạng – Phủ Biểu Lý</h3>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn is-small is-active" onclick="filterRelations('all')" id="rel-btn-all">Tất cả (15 cặp)</button>
+              <button type="button" class="btn is-small" onclick="filterRelations('tang-tang')" id="rel-btn-tang-tang">10 cặp Tạng – Tạng</button>
+              <button type="button" class="btn is-small" onclick="filterRelations('bieu-ly')" id="rel-btn-bieu-ly">5 cặp Biểu Lý</button>
+            </div>
+          </div>
+          <div class="card-grid" id="organ-relations-grid"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- PHẦN II: THỂ CHẤT & CHẨN ĐOÁN TỨ CHẨN -->
+    <section id="phan-2" class="chapter">
+      <div class="chapter-head">
+        <span class="kicker">Phần II · Thể chất &amp; Chẩn đoán YHCT (YDS/UMP)</span>
+        <h2>9 Thể chất, Thiệt chẩn (SVG &amp; Ảnh thật), Mạch chẩn &amp; 6 Màng lọc Tứ chẩn</h2>
+        <p class="muted">Kết hợp cơ sở tư duy chẩn đoán, thể chất nền (bộ lọc tòng hóa) và toàn bộ dấu chứng Vọng – Văn – Vấn – Thiết.</p>
+      </div>
+
+      <!-- 2.1 9 Thể chất & 6 Phương pháp tư duy -->
+      <article class="card is-interactive">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-sm);">
+          <div>
+            <span class="mono-label">2.1 · Học thuyết Thể chất (Hiệp hội YHCT TQ)</span>
+            <h3>9 Thể chất, Quy luật Tòng hóa &amp; 5 Hình thái Ngũ hành</h3>
+          </div>
+        </div>
+        <div class="card-grid" id="constitutions-grid"></div>
+        <details class="note-drawer">
+          <summary>Xem 5 Hình thái Ngũ hành (Mùa dễ bệnh) &amp; 6 Phương pháp Tư duy Chẩn đoán YHCT</summary>
+          <div class="card-inner-2col" style="padding-top:var(--space-sm);">
+            <div class="table-scroll">
+              <table class="almanac-table">
+                <thead><tr><th>Hành</th><th>Đặc điểm hình thái</th><th>Mùa dễ mắc bệnh</th></tr></thead>
+                <tbody id="five-shapes-table"></tbody>
+              </table>
+            </div>
+            <div id="thinking-methods-list" style="display:grid; gap:8px; font-size:0.89rem;"></div>
+          </div>
+        </details>
+      </article>
+
+      <!-- 2.2 Thiệt chẩn trực quan (SVG <-> Ảnh thật) -->
+      <article class="card is-interactive">
+        <div class="split-asymmetric">
+          <div style="display:grid; gap:var(--space-md);">
+            <div>
+              <span class="mono-label">2.2 · Vọng lưỡi (Thiệt chẩn)</span>
+              <h3>Phân vùng Tạng Phủ &amp; Phối hợp Chất lưỡi — Rêu lưỡi</h3>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="tongue-body-select">1. Chất lưỡi (Màu sắc &amp; Hình thái)</label>
+              <select class="select-control" id="tongue-body-select" onchange="updateTongue()">
+                <option value="healthy">Hồng nhuận, thon gọn — Bình thường</option>
+                <option value="pale">Hồng nhợt, bệu có dấu ấn răng — Dương hư / Huyết hư / Tỳ hư</option>
+                <option value="red">Đỏ / Đỏ thẫm — Thực nhiệt (có rêu) hoặc Hư nhiệt (không rêu)</option>
+                <option value="purple">Tím đỏ / Tím xanh / Xanh lam — Huyết ứ (do Nhiệt hoặc Hàn)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="tongue-coat-select">2. Rêu lưỡi (Màu sắc &amp; Độ dày)</label>
+              <select class="select-control" id="tongue-coat-select" onchange="updateTongue()">
+                <option value="thin-white">Trắng mỏng, nhuận — Bình thường / Biểu chứng sơ khởi</option>
+                <option value="thick-white">Trắng dày nhớt — Tỳ Vị dương hư, Hàn thấp, Đàm ẩm</option>
+                <option value="yellow-dry">Vàng dày khô / nhớt — Lý thực nhiệt, Thấp nhiệt Khí phận</option>
+                <option value="peeled">Ít rêu / Không rêu / Rêu giả — Vị &amp; Thận âm hư / Vị khí suy</option>
+                <option value="dark">Xám / Đen — Bệnh nặng ở Lý (Cực hàn trơn vs Cực nhiệt khô)</option>
+              </select>
+            </div>
+            <div class="card is-white-well" id="tongue-diagnosis-output"></div>
+          </div>
+
+          <div style="display:grid; gap:var(--space-sm);">
+            <div class="btn-row" style="justify-content:center;">
+              <button type="button" class="btn is-small is-active" id="tongue-mode-svg" onclick="setTongueView('svg')">Sơ đồ SVG phân vùng</button>
+              <button type="button" class="btn is-small" id="tongue-mode-photo" onclick="setTongueView('photo')">Ảnh lâm sàng thật</button>
+            </div>
+            <div class="svg-stage" id="tongue-svg-wrap">
+              <svg viewBox="0 0 360 390" role="img" aria-label="Bản đồ phân vùng Thiệt chẩn">
+                <ellipse cx="180" cy="195" rx="135" ry="165" fill="var(--surface-container-low)" stroke="var(--outline-variant)" stroke-width="1.5"></ellipse>
+                <path id="svg-tongue-body" d="M 105 70 C 105 45, 255 45, 255 70 C 266 155, 260 275, 180 326 C 100 275, 94 155, 105 70 Z" fill="var(--wash-tongue-healthy)" stroke="var(--on-surface)" stroke-width="2"></path>
+                <path id="svg-tongue-teeth" d="M 104 168 Q 95 180 103 192 Q 95 206 105 218 M 256 168 Q 265 180 257 192 Q 265 206 255 218" fill="none" stroke="var(--on-surface)" stroke-width="2.5" opacity="0"></path>
+                <g id="svg-tongue-dots" opacity="0">
+                  <circle cx="132" cy="242" r="5" fill="var(--wash-tongue-purple)"></circle>
+                  <circle cx="226" cy="228" r="4" fill="var(--wash-tongue-purple)"></circle>
+                  <circle cx="145" cy="272" r="3.5" fill="var(--wash-tongue-purple)"></circle>
+                </g>
+                <path id="svg-tongue-coat" d="M 122 86 C 122 72, 238 72, 238 86 C 244 155, 238 248, 180 288 C 122 248, 116 155, 122 86 Z" fill="var(--wash-coat-white)" opacity="0.45"></path>
+                <line x1="180" y1="88" x2="180" y2="270" stroke="var(--on-surface)" stroke-width="1.2" opacity="0.35"></line>
+                <line x1="115" y1="125" x2="245" y2="125" stroke="var(--on-surface)" stroke-width="1" stroke-dasharray="4 4" opacity="0.6"></line>
+                <line x1="108" y1="245" x2="252" y2="245" stroke="var(--on-surface)" stroke-width="1" stroke-dasharray="4 4" opacity="0.6"></line>
+                <text x="180" y="96" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="11" font-weight="600">GỐC LƯỠI: THẬN · BÀNG QUANG</text>
+                <text x="180" y="186" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="11" font-weight="600">GIỮA LƯỠI: TỲ · VỊ</text>
+                <text x="180" y="290" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="11" font-weight="600">ĐẦU LƯỠI: TÂM · PHẾ</text>
+                <text x="52" y="190" text-anchor="middle" fill="var(--data-1)" font-family="var(--font-label)" font-size="11" font-weight="600">RÌA LƯỠI</text>
+                <text x="52" y="205" text-anchor="middle" fill="var(--data-1)" font-size="11">Can · Đởm</text>
+                <text x="308" y="190" text-anchor="middle" fill="var(--data-1)" font-family="var(--font-label)" font-size="11" font-weight="600">RÌA LƯỠI</text>
+                <text x="308" y="205" text-anchor="middle" fill="var(--data-1)" font-size="11">Can · Đởm</text>
+                <text x="180" y="374" text-anchor="middle" fill="var(--on-surface-variant)" font-size="12" id="tongue-svg-label"></text>
+              </svg>
+            </div>
+            <div class="svg-stage" id="tongue-photo-wrap" style="display:none;">
+              <figure class="photo-frame" id="tongue-photo-fig">
+                <img id="tongue-real-img" src="" alt="Ảnh lưỡi lâm sàng" style="height:280px;" onerror="showTonguePhotoMissing()">
+                <figcaption id="tongue-photo-cap"></figcaption>
+              </figure>
+              <div id="tongue-photo-missing" class="photo-placeholder" style="display:none;">
+                <strong>Chưa có file ảnh lưỡi trong thư mục <code>assets/images/luoi/</code></strong>
+                <span>Hãy cắt ảnh từ giáo trình Chẩn đoán YHCT UMP (trang 73–79) và lưu đúng tên <code id="tongue-expected-file"></code>.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2.3 Mạch chẩn -->
+      <article class="card is-interactive">
+        <div class="split-reverse">
+          <div class="svg-stage">
+            <svg viewBox="0 0 420 280" role="img" aria-label="Sơ đồ bắt mạch Thốn Quan Xích và Sóng mạch">
+              <rect x="18" y="14" width="182" height="114" rx="10" fill="var(--surface-container-low)" stroke="var(--outline-variant)"></rect>
+              <text x="109" y="34" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="11" font-weight="600">TAY TRÁI (TẢ)</text>
+              <circle cx="56" cy="70" r="22" fill="var(--wash-fire)" stroke="var(--data-3)" stroke-width="1.8"></circle><text x="56" y="68" text-anchor="middle" fill="var(--data-3)" font-family="var(--font-label)" font-size="10">THỐN</text><text x="56" y="81" text-anchor="middle" font-size="11" font-weight="700">Tâm</text>
+              <circle cx="109" cy="70" r="22" fill="var(--wash-wood)" stroke="var(--data-1)" stroke-width="1.8"></circle><text x="109" y="68" text-anchor="middle" fill="var(--data-1)" font-family="var(--font-label)" font-size="10">QUAN</text><text x="109" y="81" text-anchor="middle" font-size="11" font-weight="700">Can</text>
+              <circle cx="162" cy="70" r="22" fill="var(--wash-water)" stroke="var(--data-4)" stroke-width="1.8"></circle><text x="162" y="68" text-anchor="middle" fill="var(--data-4)" font-family="var(--font-label)" font-size="10">XÍCH</text><text x="162" y="81" text-anchor="middle" font-size="11" font-weight="700">Thận Âm</text>
+              <text x="109" y="114" text-anchor="middle" fill="var(--on-surface-variant)" font-size="10.5">Khinh: Bì/Nhục · Trung: Cân/Mạch · Trầm: Cốt</text>
+
+              <rect x="220" y="14" width="182" height="114" rx="10" fill="var(--surface-container-low)" stroke="var(--outline-variant)"></rect>
+              <text x="311" y="34" text-anchor="middle" fill="var(--on-surface)" font-family="var(--font-label)" font-size="11" font-weight="600">TAY PHẢI (HỮU)</text>
+              <circle cx="258" cy="70" r="22" fill="var(--wash-metal)" stroke="var(--data-5)" stroke-width="1.8"></circle><text x="258" y="68" text-anchor="middle" fill="var(--data-5)" font-family="var(--font-label)" font-size="10">THỐN</text><text x="258" y="81" text-anchor="middle" font-size="11" font-weight="700">Phế</text>
+              <circle cx="311" cy="70" r="22" fill="var(--wash-earth)" stroke="var(--data-2)" stroke-width="1.8"></circle><text x="311" y="68" text-anchor="middle" fill="var(--data-2)" font-family="var(--font-label)" font-size="10">QUAN</text><text x="311" y="81" text-anchor="middle" font-size="11" font-weight="700">Tỳ</text>
+              <circle cx="364" cy="70" r="22" fill="var(--wash-water)" stroke="var(--data-4)" stroke-width="1.8"></circle><text x="364" y="68" text-anchor="middle" fill="var(--data-4)" font-family="var(--font-label)" font-size="10">XÍCH</text><text x="364" y="81" text-anchor="middle" font-size="10" font-weight="700">Mệnh môn</text>
+              <text x="311" y="114" text-anchor="middle" fill="var(--on-surface-variant)" font-size="10.5">Bộ Quan ngang mỏm trâm xương quay</text>
+
+              <rect x="18" y="144" width="384" height="122" rx="10" fill="var(--background)" stroke="var(--outline-variant)"></rect>
+              <line x1="28" y1="176" x2="392" y2="176" stroke="var(--outline-variant)" stroke-dasharray="3 3"></line>
+              <line x1="28" y1="205" x2="392" y2="205" stroke="var(--outline-variant)" stroke-dasharray="3 3"></line>
+              <line x1="28" y1="234" x2="392" y2="234" stroke="var(--outline-variant)" stroke-dasharray="3 3"></line>
+              <text x="32" y="170" fill="var(--secondary)" font-family="var(--font-label)" font-size="10">KHINH THỦ (Nông - Biểu)</text>
+              <text x="32" y="200" fill="var(--secondary)" font-family="var(--font-label)" font-size="10">TRUNG THỦ (Vừa)</text>
+              <text x="32" y="230" fill="var(--secondary)" font-family="var(--font-label)" font-size="10">TRỌNG THỦ (Sâu - Lý)</text>
+              <path id="pulse-wave-path" d="" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linecap="round"></path>
+            </svg>
+          </div>
+          <div style="display:grid; gap:var(--space-md);">
+            <div>
+              <span class="mono-label">2.3 · Thiết chẩn · Mạch chẩn cốt lõi</span>
+              <h3>Độ sâu, Tần số, Trương lực &amp; Cường độ sóng mạch</h3>
+            </div>
+            <div class="btn-row" id="pulse-buttons"></div>
+            <div class="card is-white-well" id="pulse-detail-card"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2.4 Bảng giải mã 6 màng lọc Tứ chẩn -->
+      <article class="card is-interactive">
+        <div>
+          <span class="mono-label">2.4 · Tổng hợp Tứ Chẩn → Bát Cương</span>
+          <h3>6 Màng lọc giải mã Triệu chứng &amp; Các bẫy đề thi hay gặp</h3>
+        </div>
+        <div class="table-scroll">
+          <table class="almanac-table">
+            <thead><tr><th>Màng lọc</th><th>Nhóm Thực / Nhiệt / Dương</th><th>Nhóm Hư / Hàn / Âm</th><th>Bẫy đề &amp; Dấu chứng đặc hiệu</th></tr></thead>
+            <tbody id="four-exams-table"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- PHẦN III: BỆNH HỌC NGOẠI CẢM -->
+    <section id="phan-3" class="chapter">
+      <div class="chapter-head">
+        <span class="kicker">Phần III · Bệnh học Ngoại cảm (UMP 2024)</span>
+        <h2>Lục Dâm · Lục Kinh · Vệ Khí Dinh Huyết · Tam Tiêu &amp; Ma trận Khớp nối</h2>
+        <p class="muted">Chuyển đổi giữa 5 góc nhìn biện chứng ngoại cảm để phân biệt rạch ròi Tam Dương vs Tam Âm, 4 tầng Ôn bệnh và vị trí phát nhiệt.</p>
+      </div>
+
+      <article class="card is-interactive">
+        <div class="btn-row" id="external-tabs">
+          <button type="button" class="btn is-small is-active" onclick="selectExternalTab('lucdam')" id="ext-tab-lucdam">1. Lục Dâm (6 Tà khí)</button>
+          <button type="button" class="btn is-small" onclick="selectExternalTab('luckinh')" id="ext-tab-luckinh">2. Lục Kinh (Thương hàn)</button>
+          <button type="button" class="btn is-small" onclick="selectExternalTab('vkdh')" id="ext-tab-vkdh">3. Vệ Khí Dinh Huyết</button>
+          <button type="button" class="btn is-small" onclick="selectExternalTab('tamtieu')" id="ext-tab-tamtieu">4. Tam Tiêu (Phát nhiệt)</button>
+          <button type="button" class="btn is-small" onclick="selectExternalTab('matrix')" id="ext-tab-matrix">5. Ma trận Khớp nối 3 hệ</button>
+        </div>
+        <div id="external-tab-content" style="display:grid; gap:var(--space-md);"></div>
+      </article>
+    </section>
+
+    <!-- PHẦN IV: BỆNH HỌC TẠNG PHỦ, LÂM SÀNG & HUYỆT VỊ -->
+    <section id="phan-4" class="chapter">
+      <div class="chapter-head">
+        <span class="kicker">Phần IV · Bệnh học Tạng phủ &amp; Kinh lạc – Huyệt vị</span>
+        <h2>Bản đồ Hội chứng 5 Hệ Tạng Phủ, Phác đồ Điều trị &amp; 16 Huyệt Trọng yếu</h2>
+        <p class="muted">Tra cứu trực tiếp điểm chốt phân biệt các hội chứng dễ nhầm trong từng tạng, so sánh bài thuốc Quân–Thần–Tá–Sứ và xác định huyệt vị.</p>
+      </div>
+
+      <!-- 4.1 Bệnh học 5 hệ Tạng phủ -->
+      <article class="card is-interactive">
+        <div>
+          <span class="mono-label">4.1 · Bệnh học Tạng Phủ tích hợp Tứ chẩn</span>
+          <h3>Phân nhóm Thực / Hư / Liên tạng &amp; Điểm phân biệt chí mạng</h3>
+        </div>
+        <div class="btn-row" id="organ-path-tabs"></div>
+        <div class="card-grid" id="organ-path-grid"></div>
+      </article>
+
+      <!-- 4.2 Chuỗi biện chứng 7 bệnh trọng tâm -->
+      <article class="card is-interactive">
+        <div>
+          <span class="mono-label">4.2 · Ứng dụng Biện chứng Luận trị</span>
+          <h3>So sánh 7 Bệnh cảnh Lâm sàng: Thể bệnh → Pháp trị → Bài thuốc → Huyệt vị</h3>
+        </div>
+        <div class="btn-row" id="syndrome-tabs"></div>
+        <div id="syndrome-viewer" style="display:grid; gap:var(--space-md);"></div>
+      </article>
+
+      <!-- 4.3 Bản đồ 16 huyệt vị -->
+      <article class="card is-interactive">
+        <div>
+          <span class="mono-label">4.3 · Kinh lạc &amp; Huyệt vị lâm sàng</span>
+          <h3>Bản đồ 16 Huyệt Trọng yếu (SVG + Hỗ trợ ảnh giải phẫu)</h3>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn is-small is-active" onclick="filterAcupoints('all')" id="acu-filter-all">Tất cả (16)</button>
+          <button type="button" class="btn is-small" onclick="filterAcupoints('head')" id="acu-filter-head">Đầu mặt cổ</button>
+          <button type="button" class="btn is-small" onclick="filterAcupoints('arm')" id="acu-filter-arm">Chi trên</button>
+          <button type="button" class="btn is-small" onclick="filterAcupoints('trunk')" id="acu-filter-trunk">Thân mình</button>
+          <button type="button" class="btn is-small" onclick="filterAcupoints('leg')" id="acu-filter-leg">Chi dưới</button>
+        </div>
+        <div class="split-reverse">
+          <div class="svg-stage">
+            <svg viewBox="0 0 440 420" role="img" aria-label="Bản đồ huyệt vị mặt trước và mặt sau">
+              <text x="115" y="24" text-anchor="middle" fill="var(--secondary)" font-family="var(--font-label)" font-size="11" font-weight="600">MẶT TRƯỚC (DƯƠNG MINH · NHÂM)</text>
+              <g fill="var(--surface-container)" stroke="var(--outline)" stroke-width="1.6">
+                <circle cx="115" cy="58" r="22"></circle><rect x="106" y="79" width="18" height="14" rx="4"></rect>
+                <path d="M 78 94 L 152 94 L 144 218 L 86 218 Z"></path>
+                <path d="M 78 96 L 42 175 L 30 232 L 42 236 L 56 182 L 84 118 Z"></path>
+                <path d="M 152 96 L 188 175 L 200 232 L 188 236 L 174 182 L 146 118 Z"></path>
+                <path d="M 86 218 L 80 315 L 78 394 L 98 394 L 106 312 L 113 230 Z"></path>
+                <path d="M 144 218 L 150 315 L 152 394 L 132 394 L 124 312 L 117 230 Z"></path>
+              </g>
+              <line x1="115" y1="94" x2="115" y2="218" stroke="var(--primary)" stroke-width="1.2" stroke-dasharray="3 3"></line>
+
+              <text x="325" y="24" text-anchor="middle" fill="var(--secondary)" font-family="var(--font-label)" font-size="11" font-weight="600">MẶT SAU (ĐỐC · BÀNG QUANG)</text>
+              <g fill="var(--surface-container)" stroke="var(--outline)" stroke-width="1.6">
+                <circle cx="325" cy="58" r="22"></circle><rect x="316" y="79" width="18" height="14" rx="4"></rect>
+                <path d="M 288 94 L 362 94 L 354 218 L 296 218 Z"></path>
+                <path d="M 288 96 L 252 175 L 240 232 L 252 236 L 266 182 L 294 118 Z"></path>
+                <path d="M 362 96 L 398 175 L 410 232 L 398 236 L 384 182 L 356 118 Z"></path>
+                <path d="M 296 218 L 290 315 L 288 394 L 308 394 L 316 312 L 323 230 Z"></path>
+                <path d="M 354 218 L 360 315 L 362 394 L 342 394 L 334 312 L 327 230 Z"></path>
+              </g>
+              <line x1="325" y1="36" x2="325" y2="218" stroke="var(--tertiary)" stroke-width="1.2" stroke-dasharray="3 3"></line>
+              <g id="acupoint-pins-layer"></g>
+            </svg>
+          </div>
+          <div style="display:grid; gap:var(--space-md);">
+            <div class="card is-white-well" id="acupoint-detail-card"></div>
+            <div>
+              <span class="mono-label">Chọn nhanh huyệt</span>
+              <div class="btn-row" id="acupoint-quick-list" style="margin-top:6px;"></div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- PHẦN V: TỪ ĐIỂN, FLASHCARD CHỦ ĐỘNG & ĐỀ THI UMP -->
+    <section id="phan-5" class="chapter">
+      <div class="chapter-head">
+        <span class="kicker">Phần V · Tự học Chủ động &amp; Lượng giá</span>
+        <h2>Từ điển Tra cứu (có khung Ảnh), Flashcard Lật thẻ &amp; 16 Ca Lâm sàng UMP</h2>
+        <p class="muted">Thiết kế theo mô hình tra cứu nhanh của Từ điển YHCT kết hợp Active Recall để ghi nhớ sâu các cặp phân biệt dễ nhầm.</p>
+      </div>
+
+      <!-- 5.1 Flashcard Active Recall -->
+      <article class="card is-interactive">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-sm);">
+          <div>
+            <span class="mono-label">5.1 · Ôn tập chủ động (Active Recall)</span>
+            <h3>Flashcard Lật thẻ (Ưu tiên ôn lại thẻ chưa thuộc)</h3>
+          </div>
+          <div class="btn-row" id="fc-cat-btns"></div>
+        </div>
+
+        <div class="flashcard-stage">
+          <div class="flashcard-inner" id="flashcard-inner" onclick="flipFlashcard()">
+            <div class="flashcard-face flashcard-front">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="tag is-green" id="fc-tag"></span>
+                <span class="mono-label" id="fc-counter">1 / 18</span>
+              </div>
+              <div class="flashcard-question" id="fc-question"></div>
+              <span class="mono-label">Chạm vào thẻ để lật xem đáp án</span>
+            </div>
+            <div class="flashcard-face flashcard-back">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="tag" id="fc-back-status">Đáp án chuẩn giáo trình</span>
+                <span class="mono-label">Chạm để lật lại</span>
+              </div>
+              <div class="flashcard-answer" id="fc-answer"></div>
+              <span class="mono-label">Tự đánh giá mức độ nhớ ở bên dưới</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row" style="justify-content:center;">
+          <button type="button" class="btn is-small" onclick="prevFlashcard()">← Thẻ trước</button>
+          <button type="button" class="btn is-small is-danger" onclick="rateFlashcard('hard')">Chưa nhớ</button>
+          <button type="button" class="btn is-small" onclick="rateFlashcard('mid')">Mơ hồ</button>
+          <button type="button" class="btn is-small is-primary" onclick="rateFlashcard('easy')">Đã thuộc ✓</button>
+          <button type="button" class="btn is-small" onclick="nextFlashcard()">Thẻ tiếp →</button>
+        </div>
+
+        <details class="note-drawer">
+          <summary>+ Tự thêm Flashcard mới (lưu trên máy và đồng bộ tab CustomCards nếu nối Google Sheet)</summary>
+          <div style="display:grid; gap:var(--space-sm); padding-top:var(--space-sm);">
+            <div class="card-inner-2col">
+              <div class="field-group">
+                <label class="field-label" for="new-fc-cat">Chủ đề</label>
+                <input id="new-fc-cat" class="input-control" placeholder="VD: Tạng phủ / Lục kinh / Mạch chẩn">
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="new-fc-tag">Nhãn ngắn</label>
+                <input id="new-fc-tag" class="input-control" placeholder="VD: Bẫy thi giữa kỳ">
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="new-fc-front">Mặt trước (Câu hỏi / Triệu chứng)</label>
+              <textarea id="new-fc-front" class="textarea-control" style="min-height:66px;" placeholder="Nhập câu hỏi..."></textarea>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="new-fc-back">Mặt sau (Đáp án / Cơ chế)</label>
+              <textarea id="new-fc-back" class="textarea-control" style="min-height:66px;" placeholder="Nhập đáp án..."></textarea>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn is-primary is-small" onclick="addCustomFlashcard()">Lưu Flashcard</button>
+              <span class="mono-label" id="new-fc-msg"></span>
+            </div>
+          </div>
+        </details>
+      </article>
+
+      <!-- 5.2 Từ điển tra cứu & Ghi chú -->
+      <article class="card is-interactive">
+        <div>
+          <span class="mono-label">5.2 · Từ điển Tra cứu (Tham khảo bố cục tudienyhct.io.vn)</span>
+          <h3>Tra cứu nhanh Vị thuốc · Bài thuốc · Huyệt vị · Chứng trạng</h3>
+        </div>
+        <div class="split-asymmetric" style="align-items:end;">
+          <div class="field-group">
+            <label class="field-label" for="dict-search-input">Tìm kiếm từ khóa</label>
+            <input type="search" id="dict-search-input" class="input-control" placeholder="VD: Hoàng kỳ, Giao thái, Sài hồ, Đạo hãn..." oninput="renderDictionary()">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn is-small is-active" onclick="setDictCategory('all')" id="dict-cat-all">Tất cả</button>
+            <button type="button" class="btn is-small" onclick="setDictCategory('herb')" id="dict-cat-herb">Vị thuốc</button>
+            <button type="button" class="btn is-small" onclick="setDictCategory('formula')" id="dict-cat-formula">Bài thuốc</button>
+            <button type="button" class="btn is-small" onclick="setDictCategory('point')" id="dict-cat-point">Huyệt vị</button>
+            <button type="button" class="btn is-small" onclick="setDictCategory('symptom')" id="dict-cat-symptom">Chứng trạng</button>
+            <button type="button" class="btn is-small" onclick="setDictCategory('bookmarked')" id="dict-cat-bookmarked">Đã lưu (<span id="bookmark-count">0</span>)</button>
+          </div>
+        </div>
+        <div class="card-grid" id="dict-results-grid"></div>
+
+        <div class="card is-white-well">
+          <div class="field-group">
+            <label class="field-label" for="study-note-input">Ghi chú ôn tập cá nhân (tự động lưu)</label>
+            <textarea id="study-note-input" class="textarea-control" placeholder="Ghi lại mẹo nhớ bài thuốc, câu hay sai hoặc ý giảng thêm trên lớp..." oninput="saveStudyNote(this.value)"></textarea>
+          </div>
+          <div class="btn-row" style="justify-content:space-between;">
+            <span class="mono-label" id="save-status-label">Sẵn sàng</span>
+            <button type="button" class="btn is-small" onclick="exportStudyNotes()">Xuất ghi chú (.txt)</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 5.3 16 Ca lâm sàng & Câu hỏi bẫy UMP -->
+      <article class="card is-interactive">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-md);">
+          <div>
+            <span class="mono-label">5.3 · Phòng Luyện Đề &amp; Ca Lâm sàng UMP</span>
+            <h3>16 Câu Lượng giá Tổng hợp (Bẫy nhiễu cao)</h3>
+          </div>
+          <div class="btn-row">
+            <span class="tag is-green" id="quiz-score-badge">Điểm: 0 / 16</span>
+            <button type="button" class="btn is-small is-active" onclick="setQuizFilter('all')" id="quiz-f-all">Tất cả</button>
+            <button type="button" class="btn is-small" onclick="setQuizFilter('wrong')" id="quiz-f-wrong">Chỉ xem câu sai</button>
+            <button type="button" class="btn is-small is-primary" onclick="logQuizToSheet()">Lưu điểm lên Sheet</button>
+            <button type="button" class="btn is-small" onclick="resetQuiz(this)" id="quiz-reset-btn">Làm lại</button>
+          </div>
+        </div>
+        <div id="quiz-log-msg" class="mono-label" style="color:var(--primary);"></div>
+        <div id="quiz-container" style="display:grid; gap:var(--space-md);"></div>
+      </article>
+    </section>
+
+    <footer class="sources-footer">
+      <strong>Tài liệu nội bộ biên soạn từ 3 giáo trình UMP:</strong>
+      <span>Lý luận cơ bản Y học cổ truyền (UMP 2023) · Bệnh học Y học cổ truyền (UMP 2024) · Chẩn đoán Y học cổ truyền (UMP/YDS). Phục vụ học tập cá nhân (Private — không lập chỉ mục).</span>
+    </footer>
+  </main>
+
+  <!-- Load Config, Data Modules (work offline via file:// and online on Vercel), Storage, App -->
+  <script src="js/config.js"></script>
+  <script src="data/foundation.js"></script>
+  <script src="data/diagnostics.js"></script>
+  <script src="data/pathology.js"></script>
+  <script src="data/dictionary.js"></script>
+  <script src="data/quiz-bank.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
